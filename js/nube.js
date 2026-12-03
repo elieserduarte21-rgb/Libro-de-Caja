@@ -34,6 +34,15 @@
   var aplicando = false;
   var chip = null;
   var tituloChip = '';
+  var mensajeError = '';
+
+  function describirError(status) {
+    if (status === 401) return 'El token de GitHub no es válido o venció (HTTP 401). Genera uno nuevo.';
+    if (status === 403) return 'El token no tiene permiso "Contents: Read and write" en ese repositorio (HTTP 403).';
+    if (status === 404) return 'No se encontró el repositorio o la rama, o el token no tiene acceso al repositorio privado (HTTP 404). Revisa Usuario, Repositorio y Rama.';
+    if (status === 422) return 'La rama indicada no existe o el archivo cambió (HTTP 422). Revisa la Rama.';
+    return status ? ('Error de GitHub (HTTP ' + status + ').') : 'No se pudo conectar con GitHub. Revisa tu internet o el token.';
+  }
 
   /* ---------- claves ---------- */
   function claveDoc() { return 'lc_doc_' + cfg.modulo; }
@@ -139,7 +148,11 @@
     var url = apiUrl() + '?ref=' + encodeURIComponent(rama()) + '&t=' + Date.now();
     return fetch(url, { headers: cabeceras(), cache: 'no-store' }).then(function (r) {
       if (r.status === 404) return null;
-      if (!r.ok) throw new Error('No se pudo leer de GitHub (HTTP ' + r.status + ')');
+      if (!r.ok) {
+        var err = new Error('No se pudo leer de GitHub (HTTP ' + r.status + ')');
+        err.status = r.status;
+        throw err;
+      }
       return r.json().then(function (fd) {
         var doc = null;
         try {
@@ -179,6 +192,7 @@
     try {
       cfg.alRecibir(doc.d);
       escribirMeta({ base: doc.t || 0, t: doc.t || 0, v: doc.v || 0, pendiente: false });
+      mensajeError = '';
       ponerEstado('nube');
     } catch (e) {
       ponerEstado('error');
@@ -215,16 +229,19 @@
         return escribirRemoto(doc, rem && rem.sha).then(function (res) {
           if (res.ok) {
             escribirMeta({ base: ahora, t: ahora, v: doc.v, pendiente: false });
+            mensajeError = '';
             ponerEstado('nube');
             return;
           }
           // 409/422 => el archivo cambió en GitHub: reintentar con el sha nuevo.
           if ((res.status === 409 || res.status === 422) && intentos < 4) return intento();
+          mensajeError = describirError(res.status);
           marcarPendiente();
           ponerEstado('error');
           programarReintento();
         });
-      }).catch(function () {
+      }).catch(function (e) {
+        mensajeError = (e && e.status) ? describirError(e.status) : describirError(0);
         marcarPendiente();
         ponerEstado('error');
         programarReintento();
@@ -235,13 +252,14 @@
   }
 
   // Consulta la nube: descarga si hay algo más nuevo; sube si aquí hay cambios.
-  function sincronizar() {
+  function sincronizar(manual) {
     if (!cfg || aplicando) return Promise.resolve();
-    if (!hayRed()) { ponerEstado('sin-red'); return Promise.resolve(); }
-    if (!hayConfig()) { ponerEstado('sin-clave'); return Promise.resolve(); }
+    if (!hayRed()) { ponerEstado('sin-red'); if (manual) alert('Sin internet. Se guardará localmente y se subirá al reconectar.'); return Promise.resolve(); }
+    if (!hayConfig()) { ponerEstado('sin-clave'); if (manual) abrirConfig(); return Promise.resolve(); }
     if (estado !== 'nube') ponerEstado('cargando');
 
     return leerRemoto().then(function (rem) {
+      mensajeError = '';
       var meta = leerMeta();
       if (!rem) {
         if (meta.pendiente) return subir();
@@ -260,8 +278,10 @@
         escribirMeta({ base: remotoT, t: remotoT, v: (rem.doc && rem.doc.v) || 0, pendiente: false });
         ponerEstado('nube');
       }
-    }).catch(function () {
+    }).catch(function (e) {
+      mensajeError = (e && e.status) ? describirError(e.status) : describirError(0);
       ponerEstado('error');
+      if (manual) alert('No se pudo sincronizar.\n\n' + mensajeError);
       programarReintento();
     });
   }
@@ -275,7 +295,7 @@
 
   function alPulsarChip() {
     if (estado === 'sin-clave') { abrirConfig(); return; }
-    if (estado === 'error') { sincronizar(); return; }
+    if (estado === 'error') { abrirConfig(); return; }
     if (estado === 'conflicto') {
       if (confirm('Otra sesión cambió los datos en la nube y aquí tienes cambios sin guardar.\n\n' +
                   'Aceptar = descargar la versión de la nube (se pierde lo de este equipo).\n' +
@@ -340,6 +360,7 @@
             '<p class="nube-hint">Se guardará el archivo <code id="nubeCfgFile">datos-…json</code> en el repositorio. ' +
             'En GitHub: <em>Settings → Developer settings → Personal access tokens</em> (Fine-grained con permiso ' +
             '<code>Contents: Read and write</code> en ese repo, o Classic con permiso <code>repo</code>).</p>' +
+            '<div id="nubeCfgMsg" style="display:none;background:#fee2e2;border-left:3px solid #dc2626;color:#991b1b;padding:10px 12px;border-radius:8px;font-size:.85rem;margin:0 0 14px"></div>' +
             '<div class="nube-field"><label>Usuario de GitHub</label><input id="nubeCfgUser" type="text" placeholder="elieserduarte21-rgb" autocomplete="off"></div>' +
             '<div class="nube-field"><label>Repositorio (privado)</label><input id="nubeCfgRepo" type="text" placeholder="salario-datos" autocomplete="off"></div>' +
             '<div class="nube-field"><label>Rama</label><input id="nubeCfgBranch" type="text" placeholder="main" autocomplete="off"></div>' +
@@ -357,16 +378,21 @@
       ov.addEventListener('click', function (e) { if (e.target === ov) cerrarConfig(); });
       document.getElementById('nubeCfgClose').addEventListener('click', cerrarConfig);
       document.getElementById('nubeCfgSave').addEventListener('click', guardarDesdeModal);
-      document.getElementById('nubeCfgSync').addEventListener('click', function () { sincronizar(); });
+      document.getElementById('nubeCfgSync').addEventListener('click', function () { sincronizar(true); });
       document.getElementById('nubeCfgCopy').addEventListener('click', copiarConexion);
       document.getElementById('nubeCfgPaste').addEventListener('click', pegarConexion);
       document.getElementById('nubeCfgOff').addEventListener('click', desconectar);
     }
     document.getElementById('nubeCfgFile').textContent = nombreArchivo();
-    document.getElementById('nubeCfgUser').value = c.user || '';
-    document.getElementById('nubeCfgRepo').value = c.repo || '';
+    document.getElementById('nubeCfgUser').value = c.user || 'elieserduarte21-rgb';
+    document.getElementById('nubeCfgRepo').value = c.repo || 'salario-datos';
     document.getElementById('nubeCfgBranch').value = c.branch || 'main';
     document.getElementById('nubeCfgToken').value = c.token || '';
+    var msg = document.getElementById('nubeCfgMsg');
+    if (msg) {
+      if (mensajeError) { msg.textContent = '⚠️ ' + mensajeError; msg.style.display = 'block'; }
+      else { msg.textContent = ''; msg.style.display = 'none'; }
+    }
     ov.classList.add('on');
   }
 
@@ -388,7 +414,7 @@
     }
     localStorage.setItem(CONFIG_KEY, JSON.stringify(c));
     cerrarConfig();
-    sincronizar();
+    sincronizar(true);
   }
 
   function copiarConexion() {
