@@ -360,6 +360,9 @@
             '<p class="nube-hint">Se guardará el archivo <code id="nubeCfgFile">datos-…json</code> en el repositorio. ' +
             'En GitHub: <em>Settings → Developer settings → Personal access tokens</em> (Fine-grained con permiso ' +
             '<code>Contents: Read and write</code> en ese repo, o Classic con permiso <code>repo</code>).</p>' +
+            '<p class="nube-hint" style="background:#e0f2fe;border-left-color:#0284c7;color:#075985">¿No tienes token? ' +
+            '<a href="https://github.com/settings/tokens/new" target="_blank" rel="noopener" style="color:#0369a1;font-weight:700">Crear token clásico (permiso «repo»)</a> · ' +
+            '<a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener" style="color:#0369a1;font-weight:700">Fine-grained («Contents: Read and write»)</a>.</p>' +
             '<div id="nubeCfgMsg" style="display:none;background:#fee2e2;border-left:3px solid #dc2626;color:#991b1b;padding:10px 12px;border-radius:8px;font-size:.85rem;margin:0 0 14px"></div>' +
             '<div class="nube-field"><label>Usuario de GitHub</label><input id="nubeCfgUser" type="text" placeholder="elieserduarte21-rgb" autocomplete="off"></div>' +
             '<div class="nube-field"><label>Repositorio (privado)</label><input id="nubeCfgRepo" type="text" placeholder="salario-datos" autocomplete="off"></div>' +
@@ -406,7 +409,7 @@
       user: document.getElementById('nubeCfgUser').value.trim(),
       repo: document.getElementById('nubeCfgRepo').value.trim(),
       branch: document.getElementById('nubeCfgBranch').value.trim() || 'main',
-      token: document.getElementById('nubeCfgToken').value.trim()
+      token: document.getElementById('nubeCfgToken').value.trim().replace(/^(token|bearer)\s+/i, '').trim()
     };
     if (!c.user || !c.repo || !c.token) {
       alert('Completa Usuario, Repositorio y Token.');
@@ -423,7 +426,7 @@
       user: document.getElementById('nubeCfgUser').value.trim(),
       repo: document.getElementById('nubeCfgRepo').value.trim(),
       branch: document.getElementById('nubeCfgBranch').value.trim() || 'main',
-      token: document.getElementById('nubeCfgToken').value.trim()
+      token: document.getElementById('nubeCfgToken').value.trim().replace(/^(token|bearer)\s+/i, '').trim()
     };
     var usar = hayConfig() ? c : enPantalla;
     if (!usar.user || !usar.repo || !usar.token) {
