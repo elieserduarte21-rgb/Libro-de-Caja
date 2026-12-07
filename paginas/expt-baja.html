@@ -748,6 +748,7 @@
     th, td {
       padding: 3.5px 5px !important;
       border: 1px solid #ccc !important;
+      text-align: center !important;
       word-wrap: break-word;
       overflow-wrap: break-word;
       hyphens: auto;
@@ -755,15 +756,15 @@
     th { font-size: 7.2pt !important; font-weight: 700; letter-spacing: 0; }
     td { font-size: 7.8pt !important; }
 
-    table th:nth-child(1), table td:nth-child(1) { width: 5%;  text-align:center; }
-    table th:nth-child(2), table td:nth-child(2) { width: 14%; }
-    table th:nth-child(3), table td:nth-child(3) { width: 14%; }
-    table th:nth-child(4), table td:nth-child(4) { width: 10%; }
+    /* Columnas visibles en impresión: 1 N°Reg, 2 UEB, 3 Agencia, 4 N°Exp, 5 Concepto,
+       7 F.Aprobación, 10 Valor  (6 F.Pres., 8 Entregado, 9 Estado y 11 Acciones se ocultan) */
+    table th:nth-child(1), table td:nth-child(1) { width: 5%; }
+    table th:nth-child(2), table td:nth-child(2) { width: 15%; }
+    table th:nth-child(3), table td:nth-child(3) { width: 15%; }
+    table th:nth-child(4), table td:nth-child(4) { width: 11%; }
     table th:nth-child(5), table td:nth-child(5) { width: 27%; }
-    table th:nth-child(6), table td:nth-child(6) { width: 7%;  text-align:center; }
-    table th:nth-child(7), table td:nth-child(7) { width: 7%;  text-align:center; }
-    table th:nth-child(8), table td:nth-child(8) { width: 8%;  text-align:center; }
-    table th:nth-child(9), table td:nth-child(9) { width: 8%;  text-align:right; }
+    table th:nth-child(7), table td:nth-child(7) { width: 10%; }
+    table th:nth-child(10), table td:nth-child(10) { width: 17%; }
 
     /* Total al pie también en impresión (se repite en cada página) */
     table tfoot .fila-total td {
@@ -1062,7 +1063,7 @@
               <span class="th-corto">N° Exp.</span>
             </th>
             <th>Concepto</th>
-            <th>
+            <th class="col-no-imprimir">
               <span class="th-largo">F. Presentación</span>
               <span class="th-corto">F. Pres.</span>
             </th>
@@ -1071,7 +1072,7 @@
               <span class="th-corto">F. Aprob.</span>
             </th>
             <th class="col-no-imprimir">Entregado a</th>
-            <th>Estado</th>
+            <th class="col-no-imprimir">Estado</th>
             <th>Valor</th>
             <th class="no-print">Acciones</th>
           </tr>
@@ -1145,7 +1146,7 @@
                 <span class="th-corto">N° Exp.</span>
               </th>
               <th>Concepto</th>
-              <th>
+              <th class="col-no-imprimir">
                 <span class="th-largo">F. Presentación</span>
                 <span class="th-corto">F. Pres.</span>
               </th>
@@ -1154,7 +1155,7 @@
                 <span class="th-corto">F. Aprob.</span>
               </th>
               <th class="col-no-imprimir">Entregado a</th>
-              <th>Estado</th>
+              <th class="col-no-imprimir">Estado</th>
               <th>Valor</th>
             </tr>
           </thead>
@@ -1653,10 +1654,10 @@ function render() {
           '<td>' + esc(e.agenciaNombre) + '</td>' +
           '<td>' + esc(e.numExpediente) + '</td>' +
           '<td>' + esc(e.concepto) + (e.observaciones ? '<br><small style="color:#718096">📝 ' + esc(e.observaciones) + '</small>' : '') + '</td>' +
-          '<td>' + fmtFecha(e.fechaPresentacion) + '</td>' +
+          '<td class="col-no-imprimir">' + fmtFecha(e.fechaPresentacion) + '</td>' +
           '<td>' + fmtFecha(e.fechaAprobacion) + '</td>' +
           '<td class="col-no-imprimir">' + (esc(e.entregadoA) || '—') + '</td>' +
-          '<td><span class="badge ' + claseBadge + '">' + icono + ' ' + e.estado + '</span></td>' +
+          '<td class="col-no-imprimir"><span class="badge ' + claseBadge + '">' + icono + ' ' + e.estado + '</span></td>' +
           '<td class="valor">' + fmtMoneda(e.valor) + '</td>' +
           '<td class="no-print"><div class="acciones">' +
             '<button class="btn-editar" data-action="edit" data-id="' + e.id + '">✏️</button>' +
@@ -1848,10 +1849,10 @@ function verDetalleAnio(anio) {
         '<td>' + esc(e.agenciaNombre) + '</td>' +
         '<td>' + esc(e.numExpediente) + '</td>' +
         '<td>' + esc(e.concepto) + (e.observaciones ? '<br><small style="color:#718096">📝 ' + esc(e.observaciones) + '</small>' : '') + '</td>' +
-        '<td>' + fmtFecha(e.fechaPresentacion) + '</td>' +
+        '<td class="col-no-imprimir">' + fmtFecha(e.fechaPresentacion) + '</td>' +
         '<td>' + fmtFecha(e.fechaAprobacion) + '</td>' +
         '<td class="col-no-imprimir">' + (esc(e.entregadoA) || '—') + '</td>' +
-        '<td><span class="badge ' + claseBadge + '">' + icono + ' ' + e.estado + '</span></td>' +
+        '<td class="col-no-imprimir"><span class="badge ' + claseBadge + '">' + icono + ' ' + e.estado + '</span></td>' +
         '<td class="valor">' + fmtMoneda(e.valor) + '</td>' +
       '</tr>'
     );
