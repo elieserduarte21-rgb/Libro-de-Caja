@@ -779,7 +779,7 @@ function setLocalTable(table, data) {
   try {
     localStorage.setItem(LOCAL_KEYS[table], JSON.stringify(data));
     if (typeof Nube !== 'undefined' && typeof Nube.guardar === 'function') {
-      Nube.guardar();
+      try { Nube.guardar(); } catch (err) { console.warn('Sincronización nube pendiente:', err); }
     }
   } catch (e) {}
 }
