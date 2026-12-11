@@ -748,26 +748,214 @@
 </div>
 
 <script src="../js/nube.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <script>
 /* ==========================================================
    AGESP - Control de Caja  (optimizada + fix id vales)
 ========================================================== */
-const SUPABASE_URL = 'https://psxeegtwzspcxrasuxka.supabase.co';
-const SUPABASE_KEY = 'sb_publishable_2GdEMLwwDr1BJ1tLxsLgwA_4AgG4hCF';
+/* ==========================================================
+   ALMACENAMIENTO LOCAL Y NUBE (Reemplazo Supabase -> Local + GitHub)
+   ========================================================== */
+const LOCAL_KEYS = {
+  agesp_config: 'agesp_config_local',
+  agesp_vales: 'agesp_vales_local',
+  agesp_historial: 'agesp_historial_local'
+};
 
-let db = null;
-if (typeof supabase !== 'undefined') {
-  const { createClient } = supabase;
+function getLocalTable(table) {
   try {
-    db = createClient(SUPABASE_URL, SUPABASE_KEY);
+    var raw = localStorage.getItem(LOCAL_KEYS[table]);
+    if (!raw) {
+      if (table === 'agesp_config') return [{ id: 1, data: CONFIG_DEFECTO }];
+      return [];
+    }
+    return JSON.parse(raw);
   } catch (e) {
-    console.warn('No se pudo inicializar Supabase:', e);
+    return table === 'agesp_config' ? [{ id: 1, data: CONFIG_DEFECTO }] : [];
   }
-} else {
-  console.warn('Supabase JS no disponible. Funcionando en modo local/nube auxiliar.');
 }
+
+function setLocalTable(table, data) {
+  try {
+    localStorage.setItem(LOCAL_KEYS[table], JSON.stringify(data));
+    if (typeof Nube !== 'undefined' && typeof Nube.guardar === 'function') {
+      Nube.guardar();
+    }
+  } catch (e) {}
+}
+
+class LocalQueryBuilder {
+  constructor(table) {
+    this.table = table;
+    this.action = 'select';
+    this.payload = null;
+    this.filters = [];
+    this.orders = [];
+    this.selectCols = '*';
+    this.singleMode = false;
+  }
+
+  select(cols) {
+    this.action = 'select';
+    this.selectCols = cols || '*';
+    return this;
+  }
+
+  insert(recordOrRecords) {
+    this.action = 'insert';
+    this.payload = recordOrRecords;
+    return this;
+  }
+
+  upsert(record) {
+    this.action = 'upsert';
+    this.payload = record;
+    return this;
+  }
+
+  update(values) {
+    this.action = 'update';
+    this.payload = values;
+    return this;
+  }
+
+  delete() {
+    this.action = 'delete';
+    return this;
+  }
+
+  eq(col, val) {
+    this.filters.push(function(row) { return row[col] === val; });
+    return this;
+  }
+
+  neq(col, val) {
+    this.filters.push(function(row) { return row[col] !== val; });
+    return this;
+  }
+
+  gte(col, val) {
+    this.filters.push(function(row) { return row[col] >= val; });
+    return this;
+  }
+
+  lte(col, val) {
+    this.filters.push(function(row) { return row[col] <= val; });
+    return this;
+  }
+
+  lt(col, val) {
+    this.filters.push(function(row) { return row[col] < val; });
+    return this;
+  }
+
+  like(col, pattern) {
+    var escaped = String(pattern).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*');
+    var re = new RegExp('^' + escaped + '$');
+    this.filters.push(function(row) { return re.test(String(row[col] || '')); });
+    return this;
+  }
+
+  order(col, opts) {
+    this.orders.push({ col: col, ascending: opts ? opts.ascending !== false : true });
+    return this;
+  }
+
+  maybeSingle() {
+    this.singleMode = 'maybe';
+    return this;
+  }
+
+  single() {
+    this.singleMode = 'single';
+    return this;
+  }
+
+  then(resolve, reject) {
+    try {
+      var rows = getLocalTable(this.table);
+      var resultData = null;
+      var error = null;
+
+      if (this.action === 'select') {
+        var filtered = rows.filter(function(row) {
+          return this.filters.every(function(f) { return f(row); });
+        }, this);
+        if (this.orders.length > 0) {
+          filtered.sort(function(a, b) {
+            for (var i = 0; i < this.orders.length; i++) {
+              var o = this.orders[i];
+              var va = a[o.col], vb = b[o.col];
+              if (va < vb) return o.ascending ? -1 : 1;
+              if (va > vb) return o.ascending ? 1 : -1;
+            }
+            return 0;
+          }.bind(this));
+        }
+        if (this.singleMode) {
+          resultData = filtered.length > 0 ? filtered[0] : null;
+        } else {
+          resultData = filtered;
+        }
+      } else if (this.action === 'insert') {
+        var newRecords = Array.isArray(this.payload) ? this.payload : [this.payload];
+        for (var i = 0; i < newRecords.length; i++) {
+          var rec = newRecords[i];
+          if (!rec.id && this.table !== 'agesp_config') {
+            rec.id = generarId();
+          }
+          if (!rec.created_at) {
+            rec.created_at = new Date().toISOString();
+          }
+          rows.push(rec);
+        }
+        setLocalTable(this.table, rows);
+        resultData = newRecords;
+      } else if (this.action === 'upsert') {
+        var rec = this.payload;
+        var found = false;
+        for (var i = 0; i < rows.length; i++) {
+          if (rows[i].id === rec.id || (rec.id === 1 && rows[i].id === 1)) {
+            rows[i] = Object.assign({}, rows[i], rec);
+            found = true;
+            break;
+          }
+        }
+        if (!found) {
+          rows.push(rec);
+        }
+        setLocalTable(this.table, rows);
+        resultData = rec;
+      } else if (this.action === 'update') {
+        var updated = [];
+        for (var i = 0; i < rows.length; i++) {
+          if (this.filters.every(function(f) { return f(rows[i]); })) {
+            rows[i] = Object.assign({}, rows[i], this.payload);
+            updated.push(rows[i]);
+          }
+        }
+        setLocalTable(this.table, rows);
+        resultData = updated;
+      } else if (this.action === 'delete') {
+        var remaining = rows.filter(function(row) {
+          return !this.filters.every(function(f) { return f(row); });
+        }, this);
+        setLocalTable(this.table, remaining);
+        resultData = [];
+      }
+
+      resolve({ data: resultData, error: error });
+    } catch (e) {
+      resolve({ data: null, error: { message: e.message } });
+    }
+  }
+}
+
+const db = {
+  from: function(table) {
+    return new LocalQueryBuilder(table);
+  }
+};
 
 var denominaciones = [2000, 1000, 500, 200, 100, 50, 20, 10, 5];
 var configActual = null;
@@ -1860,11 +2048,37 @@ function mostrarSeccion(id) {
 async function inicializarApp() {
   Nube.init({
     modulo: 'arqueo_caja',
-    datos: cargarEstadoArqueo,
-    alRecibir: (datos) => {
-        // Lógica de actualización si la nube trae datos nuevos
-        localStorage.setItem(CLAVE_ARQUEO_ACTUAL, JSON.stringify(datos));
-        // Aquí podrías añadir refresco de UI si fuera necesario
+    datos: function() {
+      return {
+        config: getLocalTable('agesp_config'),
+        vales: getLocalTable('agesp_vales'),
+        historial: getLocalTable('agesp_historial'),
+        arqueos: cargarEstadoArqueo()
+      };
+    },
+    alRecibir: function(datos) {
+      if (!datos) return;
+      if (datos.config) localStorage.setItem('agesp_config_local', JSON.stringify(datos.config));
+      if (datos.vales) localStorage.setItem('agesp_vales_local', JSON.stringify(datos.vales));
+      if (datos.historial) localStorage.setItem('agesp_historial_local', JSON.stringify(datos.historial));
+      if (datos.arqueos) localStorage.setItem(CLAVE_ARQUEO_ACTUAL, JSON.stringify(datos.arqueos));
+      else if (datos.pagos || datos.dietas) localStorage.setItem(CLAVE_ARQUEO_ACTUAL, JSON.stringify(datos));
+      
+      cargado.valesDieta = false;
+      cargado.valesPagos = false;
+      cargado.historial = false;
+      saldoDirty.pagos = true;
+      saldoDirty.dietas = true;
+      
+      cargarConfigDesdeSupabase().then(function(c) {
+        configActual = c;
+        poblarFormularioConfig(c);
+        aplicarConfigAUI(c);
+      });
+      if (seccionActual === 'valesDieta') cargarVales('Dieta');
+      else if (seccionActual === 'valesPagos') cargarVales('PagosMenores');
+      else if (seccionActual === 'pagos') actualizarSaldoLibrosArqueo('pagos');
+      else if (seccionActual === 'dietas') actualizarSaldoLibrosArqueo('dietas');
     }
   });
 
